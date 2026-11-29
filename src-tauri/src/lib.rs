@@ -27,7 +27,7 @@ use std::sync::Mutex;
 use tauri::{
     menu::{Menu, MenuItem},
     tray::TrayIconBuilder,
-    AppHandle, Emitter, LogicalPosition, LogicalSize, Manager, WebviewUrl, WebviewWindow,
+    AppHandle, Emitter, LogicalSize, Manager, WebviewUrl, WebviewWindow,
     WebviewWindowBuilder,
 };
 
@@ -42,37 +42,52 @@ pub struct AppState {
 /// Ставит окно по пресету. Сверху остров растёт вниз, снизу — вверх,
 /// поэтому для нижних пресетов y пересчитывается от высоты.
 fn place(win: &WebviewWindow, pos: &str, w: f64, h: f64, free: (f64, f64)) {
-    if let Some((x, y)) = place_xy(win, pos, w, h, free) {
-        let _ = win.set_position(LogicalPosition::new(x, y));
+    if let Some(sp) = place_xy(win, pos, w, h, free) {
+        let _ = win.set_position(tauri::PhysicalPosition::new((sp.x * sp.sf).round() as i32, (sp.y * sp.sf).round() as i32));
     }
 }
 
-/// Левый верхний угол окна (логические пиксели) для пресета положения.
-fn place_xy(win: &WebviewWindow, pos: &str, w: f64, h: f64, free: (f64, f64)) -> Option<(f64, f64)> {
-    if pos == "free" {
-        return Some(free);
-    }
-    let Ok(Some(mon)) = win.current_monitor() else {
-        return None;
-    };
+/// Куда ставить окно: левый верхний угол (логические пиксели монитора), масштаб этого монитора
+/// и сколько места доступно (рабочая область без панели задач, логические пиксели).
+struct Spot { x: f64, y: f64, sf: f64, maxw: f64, maxh: f64 }
+
+/// Монитор, на котором окно. Если окно оказалось вне всех мониторов (монитор отключили,
+/// сменилось разрешение), берём основной — иначе остров навсегда остался бы за экраном.
+fn target_monitor(win: &WebviewWindow) -> Option<tauri::Monitor> {
+    win.current_monitor().ok().flatten().or_else(|| win.primary_monitor().ok().flatten())
+}
+
+/// Левый верхний угол окна для пресета положения.
+/// Отступы считаются от рабочей области, а не от края экрана: панель задач может быть
+/// сверху, сбоку, другой высоты или скрываться — раньше снизу был зашит отступ 56 px.
+fn place_xy(win: &WebviewWindow, pos: &str, w: f64, h: f64, free: (f64, f64)) -> Option<Spot> {
+    let mon = target_monitor(win)?;
     let sf = mon.scale_factor();
     let ms = mon.size().to_logical::<f64>(sf);
     let mp = mon.position().to_logical::<f64>(sf);
-    // «вырез» — всегда по центру и вплотную к верхнему краю экрана
-    if pos == "notch" {
-        return Some((mp.x + (ms.width - w) / 2.0, mp.y));
+    let wa = mon.work_area();
+    let (wp, ws) = (wa.position.to_logical::<f64>(sf), wa.size.to_logical::<f64>(sf));
+    let (maxw, maxh) = ((ws.width - 32.0).max(200.0), (ws.height - 24.0).max(100.0));
+    if pos == "free" {
+        return Some(Spot { x: free.0, y: free.1, sf, maxw, maxh });
     }
-    let x = match pos.chars().nth(1) {
-        Some('l') => mp.x + 16.0,
-        Some('r') => mp.x + ms.width - w - 16.0,
-        _ => mp.x + (ms.width - w) / 2.0,
-    };
-    let y = if pos.starts_with('t') {
-        mp.y + 12.0
+    // «вырез» — по центру экрана, вплотную к верху рабочей области
+    // (если панель задач сверху, вырез встаёт под ней, а не прячется за ней)
+    let (x, y) = if pos == "notch" {
+        (mp.x + (ms.width - w) / 2.0, wp.y)
     } else {
-        mp.y + ms.height - h - 56.0
+        let x = match pos.chars().nth(1) {
+            Some('l') => wp.x + 16.0,
+            Some('r') => wp.x + ws.width - w - 16.0,
+            _ => wp.x + (ws.width - w) / 2.0,
+        };
+        let y = if pos.starts_with('t') { wp.y + 12.0 } else { wp.y + ws.height - h - 8.0 };
+        (x, y)
     };
-    Some((x, y))
+    // не даём окну уехать за край рабочей области
+    let x = x.min(wp.x + ws.width - w).max(wp.x);
+    let y = y.min(wp.y + ws.height - h).max(wp.y);
+    Some(Spot { x, y, sf, maxw, maxh })
 }
 
 /// Скругляет само окно регионом. Размер передаётся явно: set_size применяется
@@ -189,34 +204,49 @@ fn watch_thinking(app: AppHandle, dir: PathBuf) {
 /// Окно покадрово повторяет реальный размер капсулы: пружину рисует CSS,
 /// окно лишь следует за её геометрией, поэтому рассинхрона быть не может.
 #[tauri::command]
-fn set_island_size(app: AppHandle, w: f64, h: f64) {
-    let Some(win) = app.get_webview_window("main") else {
-        return;
-    };
+fn set_island_size(app: AppHandle, w: f64, h: f64, dpr: Option<f64>) -> Option<(f64, f64)> {
+    let win = app.get_webview_window("main")?;
     let (pos, free) = {
         let st = app.state::<AppState>();
         let s = st.settings.lock().unwrap();
         (s.place_pos().to_string(), (s.free_x, s.free_y))
     };
+    // Размер приходит в CSS-пикселях. Если страница увеличена сверх масштаба экрана
+    // (в Windows включён «Размер текста» > 100%), devicePixelRatio больше scale_factor,
+    // и окно нужно увеличить на ту же долю, иначе содержимое обрезается справа и снизу.
+    let wsf = win.scale_factor().unwrap_or(1.0);
+    let z = dpr
+        .map(|d| d / wsf)
+        .filter(|z| z.is_finite() && *z > 0.5 && *z < 4.0)
+        .unwrap_or(1.0);
+    let (w, h) = (w * z, h * z);
+    let Some(sp) = place_xy(&win, &pos, w, h, free) else {
+        let _ = win.set_size(LogicalSize::new(w, h));
+        return None;
+    };
     // Размер и положение — одним SetWindowPos. Раньше это были два отдельных вызова на каждом
     // кадре анимации: окно на миг получало новую ширину на старом месте (рывок вбок),
-    // а WebView2 перестраивался дважды.
+    // а WebView2 перестраивался дважды. Пиксели считаем по масштабу монитора, на который
+    // ставим окно: при двух мониторах с разным масштабом координаты иначе съезжают.
     #[cfg(windows)]
-    if let (Some((x, y)), Ok(h_)) = (place_xy(&win, &pos, w, h, free), win.hwnd()) {
+    if let Ok(h_) = win.hwnd() {
         use windows::Win32::Foundation::HWND;
         use windows::Win32::UI::WindowsAndMessaging::{
             SetWindowPos, SWP_NOACTIVATE, SWP_NOOWNERZORDER, SWP_NOZORDER,
         };
-        let sf = win.scale_factor().unwrap_or(1.0);
-        let r = |v: f64| (v * sf).round() as i32;
+        let r = |v: f64| (v * sp.sf).round() as i32;
         unsafe {
-            let _ = SetWindowPos(HWND(h_.0 as _), HWND::default(), r(x), r(y), r(w), r(h),
+            let _ = SetWindowPos(HWND(h_.0 as _), HWND::default(), r(sp.x), r(sp.y), r(w), r(h),
                 SWP_NOZORDER | SWP_NOACTIVATE | SWP_NOOWNERZORDER);
         }
-        return;
     }
-    let _ = win.set_size(LogicalSize::new(w, h));
-    place(&win, &pos, w, h, free);
+    #[cfg(not(windows))]
+    {
+        let _ = win.set_size(LogicalSize::new(w, h));
+        place(&win, &pos, w, h, free);
+    }
+    // сколько места есть у острова, в CSS-пикселях: интерфейс сам ужмётся, если не влезает
+    Some((sp.maxw / z, sp.maxh / z))
 }
 
 #[tauri::command]

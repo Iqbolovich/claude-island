@@ -34,11 +34,18 @@ const hm = ms => fmt(ms).slice(0, -3);       // без секунд
 const mmss = s => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
 
 /* ---------- размер острова и область клика ---------- */
+// сколько места на экране (CSS-пиксели); присылает Rust в ответ на каждый размер окна
+let MAXW = Infinity, MAXH = Infinity;
 function fit() {
   // высоту берём по последнему ВИДИМОМУ блоку: скрытые плитки (Telegram без сообщений) не в счёт
   const open = isl.classList.contains('open');
   const l = [...$('vFull').children].reverse().find(x => x.offsetHeight > 0) || $('vFull').lastElementChild;
-  isl.style.height = open && !S.hidden ? (NOTCH ? '128px' : (l.offsetTop + l.offsetHeight + 18 + 2) + 'px') : '';
+  // на низком экране (или при крупном тексте Windows) панель не выше доступного места, остальное — прокруткой
+  const fullH = l.offsetTop + l.offsetHeight + 18 + 2;
+  const scroll = open && !NOTCH && !S.hidden && fullH > MAXH;
+  $('vFull').classList.toggle('scroll', scroll);
+  if (!scroll) $('vFull').scrollTop = 0;
+  isl.style.height = open && !S.hidden ? (NOTCH ? '128px' : Math.min(fullH, MAXH) + 'px') : '';
   const chip = isl.classList.contains('chip') && !S.hidden;
   const compact = !open && !S.hidden && !isl.classList.contains('notif') && !chip;
   const [a, b] = $('vCompact').children;
@@ -47,10 +54,21 @@ function fit() {
     : chip ? ($('cText').offsetWidth + 22 + 10 + 32 + 2) + 'px'
     : open && NOTCH && !S.hidden ? notchWidth() + 'px' : '';
 }
-// ширина раскрытого выреза = сумма видимых карточек + промежутки + поля
+// ширина раскрытого выреза = сумма видимых карточек + промежутки + поля.
+// Если на экране не помещается, прячем карточки по очереди: календарь, Telegram, плеер
+// (у Telegram есть своя вкладка «Сообщения»); лимиты и Claude Code остаются всегда.
 function notchWidth() {
-  const cs = [...document.querySelectorAll('#vNotch .nc')].filter(c => !c.hidden);
-  return cs.reduce((w, c) => w + c.offsetWidth, 0) + 6 * Math.max(0, cs.length - 1) + 20;
+  const cs = [...document.querySelectorAll('#vNotch .nc')];
+  cs.forEach(c => c.classList.remove('nofit'));
+  const sum = () => { const v = cs.filter(c => c.offsetWidth > 0);
+    return v.reduce((w, c) => w + c.offsetWidth, 0) + 6 * Math.max(0, v.length - 1) + 20; };
+  let w = sum();
+  for (const sel of ['.ncal', '.ntg', '.nplayer']) {
+    if (w <= MAXW) break;
+    const c = $('vNotch').querySelector(sel);
+    if (c && c.offsetWidth) { c.classList.add('nofit'); w = sum(); }
+  }
+  return Math.min(w, MAXW);
 }
 new ResizeObserver(fit).observe($('vFull'));
 new ResizeObserver(fit).observe($('vNotch'));
@@ -63,7 +81,9 @@ let lastSize = '', rafUntil = 0, rafOn = false, sizeBusy = false, sizeNext = nul
 function sendSize(sz) {
   if (sizeBusy) { sizeNext = sz; return; }
   sizeBusy = true;
-  invoke('set_island_size', sz).catch(() => {}).finally(() => {
+  invoke('set_island_size', sz).then(r => {
+    if (Array.isArray(r) && (r[0] !== MAXW || r[1] !== MAXH)) { MAXW = r[0]; MAXH = r[1]; fit(); }
+  }).catch(() => {}).finally(() => {
     sizeBusy = false;
     if (sizeNext) { const n = sizeNext; sizeNext = null; sendSize(n); }
   });
@@ -73,8 +93,8 @@ function syncSize() {
   const b = isl.getBoundingClientRect();
   const w = Math.round(Math.max(b.width, isl.offsetWidth)) + (NOTCH ? EAR * 2 : 0),
     h = Math.round(Math.max(b.height, isl.offsetHeight)) + (NOTCH && $('vGlow2').classList.contains('on') ? GLOWH : 0);
-  const key = w + ',' + h;
-  if (key !== lastSize) { lastSize = key; sendSize({ w, h }); }
+  const dpr = window.devicePixelRatio || 1, key = w + ',' + h + ',' + dpr;
+  if (key !== lastSize) { lastSize = key; sendSize({ w, h, dpr }); }
 }
 // Раньше размер проверялся 60 раз в секунду всегда — renderer и GPU не засыпали никогда.
 // Теперь цикл крутится только пока капсула меняет размер или «толкается», потом останавливается.
@@ -93,6 +113,11 @@ if (TAURI) {
   isl.addEventListener('animationstart', e => { if (e.target === isl && !e.pseudoElement) kick(1200); });
   for (const ev of ['mousedown', 'mouseup']) isl.addEventListener(ev, () => kick(500));
   kick(1500);
+  // Сменились масштаб, «Размер текста», разрешение, монитор или панель задач — окно
+  // пересчитывает размер и встаёт на место (раньше оставалось где было до следующего изменения)
+  const scr = () => [devicePixelRatio, screen.width, screen.height, screen.availWidth, screen.availHeight].join();
+  let lastScr = scr();
+  setInterval(() => { const n = scr(); if (n !== lastScr) { lastScr = n; lastSize = ''; fit(); kick(900); } }, 2000);
 }
 
 /* ---------- виды ---------- */
@@ -623,6 +648,7 @@ if (!TAURI) {
   // index.html#notch — посмотреть форму «вырез» так, как её рисует окно приложения
   if (location.hash === '#notch') { document.documentElement.classList.add('tauri'); applySettings({ shape: 'notch', theme: 'black' }); }
   window.demoVol = applyVolume;   // для проверки в браузере: demoVol({ level: 60 })
+  window.demoMax = (w, h = Infinity) => { MAXW = w; MAXH = h; fit(); };   // как будто экран тесный
   let p = 58;
   applyUsage({ ok: true, pct: p, week_pct: 38, reset_at: Date.now() + 83 * 60e3, week_reset_at: Date.now() + 3 * 864e5 });
   applyMedia({ has: true, playing: true, title: 'Midnight City', artist: 'M83', pos: 57, dur: 244 });

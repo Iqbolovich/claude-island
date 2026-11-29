@@ -443,3 +443,9 @@ html.tauri[data-shape="notch"] .stage .island{z-index:1}
 /* обложка и название трека кликабельны — открывают программу, которая играет */
 .hasMedia .nplayer .pr,.hasMedia #cover,.hasMedia #song{cursor:pointer}
 .hasMedia .nplayer .pr:hover .trk b,.hasMedia #song:hover{text-decoration:underline;text-underline-offset:2px}
+
+/* ================= Адаптация под экран ================= */
+/* карточка выреза, которой не хватило места на экране */
+#vNotch .nc.nofit{display:none}
+/* раскрытая капсула выше экрана: содержимое прокручивается */
+.full.scroll{overflow-y:auto;scrollbar-width:thin;scrollbar-color:rgba(127,127,127,.4) transparent}
