@@ -260,6 +260,7 @@ input[type=checkbox]:checked::after{transform:translateX(16px)}
   <div class="card">
     <div class="row"><label for="music" data-t>Музыка</label><input id="music" type="checkbox"></div>
     <div class="row"><label for="fx_media" data-t>Свечение при play/pause</label><input id="fx_media" type="checkbox"></div>
+    <div class="row"><label for="fx_track" data-t>Название трека при смене и паузе</label><input id="fx_track" type="checkbox"></div>
   </div>
   <h2>Claude</h2>
   <div class="card">
@@ -310,7 +311,7 @@ input[type=checkbox]:checked::after{transform:translateX(16px)}
 const { invoke } = window.__TAURI__.core;
 const { listen } = window.__TAURI__.event;
 const $ = id => document.getElementById(id);
-const FX = ['fx_media', 'fx_done', 'fx_wait', 'fx_volume', 'fx_layout', 'fx_privacy', 'fx_copy', 'fx_power', 'fx_audio'];
+const FX = ['fx_media', 'fx_track', 'fx_done', 'fx_wait', 'fx_volume', 'fx_layout', 'fx_privacy', 'fx_copy', 'fx_power', 'fx_audio'];
 let cur = {}, hk = '', newVer = '';
 
 function st(id, text, cls) { const s = $(id); s.textContent = text; s.className = 'st ' + (cls || ''); }

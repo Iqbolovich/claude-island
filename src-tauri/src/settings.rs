@@ -38,6 +38,8 @@ pub struct Settings {
     pub fx_layout: bool,
     pub fx_privacy: bool,
     pub fx_media: bool,
+    /// плашка с названием трека при смене трека и паузе
+    pub fx_track: bool,
     /// прятать остров, пока открыто полноэкранное приложение
     pub hide_fullscreen: bool,
     /// длительность помодоро, мин
@@ -72,6 +74,7 @@ impl Default for Settings {
             fx_layout: true,
             fx_privacy: true,
             fx_media: true,
+            fx_track: true,
             hide_fullscreen: true,
             pomodoro_min: 25,
             auto_update: true,

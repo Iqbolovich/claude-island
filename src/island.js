@@ -25,7 +25,7 @@ const CFG = { warn: 80, alarm: 95, swap: 4, tg: true, fx: {}, pomo: 25 };
 let NOTCH = false;
 const FULL = () => NOTCH ? 'vNotch' : 'vFull';
 const EAR = 12;   // ширина «ушка» выреза с каждой стороны
-const VOLW = 196, GLOWH = 30;   // вырез при смене громкости и запас окна снизу под свет
+const VOLW = 196, GLOWH = 30, TRKW = 240;   // TRKW — ширина плашки трека   // вырез при смене громкости и запас окна снизу под свет
 const on = k => CFG.fx[k] !== false;
 const color = p => p >= CFG.alarm ? 'var(--bad)' : p >= CFG.warn ? 'var(--warn)' : 'var(--ok)';
 const fmt = ms => { ms = Math.max(0, ms); const s = Math.floor(ms / 1e3), h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60), x = s % 60;
@@ -49,7 +49,8 @@ function fit() {
   const chip = isl.classList.contains('chip') && !S.hidden;
   const compact = !open && !S.hidden && !isl.classList.contains('notif') && !chip;
   const [a, b] = $('vCompact').children;
-  isl.style.width = compact && NOTCH && isl.classList.contains('volshow') ? VOLW + 'px'
+  isl.style.width = compact && isl.classList.contains('trkshow') ? TRKW + 'px'
+    : compact && NOTCH && isl.classList.contains('volshow') ? VOLW + 'px'
     : compact ? (a.offsetWidth + b.offsetWidth + (NOTCH ? 12 + 22 : 14 + 24) + 2) + 'px'
     : chip ? ($('cText').offsetWidth + 22 + 10 + 32 + 2) + 'px'
     : open && NOTCH && !S.hidden ? notchWidth() + 'px' : '';
@@ -92,7 +93,7 @@ function syncSize() {
   // окно не сжимается вслед за нажатием (scale < 1) — иначе оно дёргается; «толчок» вверх помещается
   const b = isl.getBoundingClientRect();
   const w = Math.round(Math.max(b.width, isl.offsetWidth)) + (NOTCH ? EAR * 2 : 0),
-    h = Math.round(Math.max(b.height, isl.offsetHeight)) + (NOTCH && $('vGlow2').classList.contains('on') ? GLOWH : 0);
+    h = Math.round(Math.max(b.height, isl.offsetHeight)) + (NOTCH && ($('vGlow2').classList.contains('on') || $('tGlow').classList.contains('on')) ? GLOWH : 0);
   const dpr = window.devicePixelRatio || 1, key = w + ',' + h + ',' + dpr;
   if (key !== lastSize) { lastSize = key; sendSize({ w, h, dpr }); }
 }
@@ -443,13 +444,68 @@ function applyCover(c) {
     cv.style.backgroundImage = S.media.cover ? `url(${S.media.cover})` : '';
     cv.textContent = S.media.cover ? '' : (S.media.title ? S.media.title[0] : '♪');
   }
-  if (S.media.cover) accentFrom(S.media.cover).then(a => { if (a) { S.media.accent = a; isl.style.setProperty('--eqc', a); } });
+  if (S.media.cover) accentFrom(S.media.cover).then(a => { if (a) { S.media.accent = a; isl.style.setProperty('--eqc', a); $('tGlow').style.setProperty('--tc', a); } });
   else { S.media.accent = ''; isl.style.removeProperty('--eqc'); }
 }
 listen('media-cover', e => applyCover(e.payload));
 
+// Плашка трека: при смене трека (3 с) и при паузе/воспроизведении (1,5 с) остров подрастает
+// и показывает по центру название и исполнителя; на паузе вместо исполнителя — «На паузе».
+const PAUSE_SVG = '<svg viewBox="0 0 10 10"><rect x="1.5" y="1" width="2.4" height="8" rx=".6"/><rect x="6.1" y="1" width="2.4" height="8" rx=".6"/></svg>';
+function trackPlate(kind) {
+  const m = S.media;
+  if (!on('fx_track') || S.hidden || !m.title || CFG.music === false) return;
+  if (['open', 'notif', 'chip'].some(c => isl.classList.contains(c))) return;
+  // громкость уступает место треку
+  clearTimeout(notchVolume.t); isl.classList.remove('volshow'); $('vGlow2').classList.remove('on');
+  $('tTitle').textContent = m.title;
+  if (kind === 'pause') $('tSub').innerHTML = `<span class="st">${PAUSE_SVG}${esc(t('На паузе'))}</span>`;
+  else $('tSub').textContent = m.artist || '';
+  const g = $('tGlow');
+  g.style.setProperty('--tc', m.accent || 'var(--music)');
+  const tx = $('tTxt'); tx.classList.remove('long');
+  isl.classList.remove('trkshow'); void isl.offsetWidth;
+  isl.classList.add('trkshow');
+  if (NOTCH && !RM) g.classList.add('on');
+  fit(); kick(1200);
+  // длинное название — плавная прокрутка; ширину меряем по конечной ширине плашки
+  const b = tx.querySelector('b'), over = $('tTitle').offsetWidth - (TRKW - 36);
+  tx.classList.toggle('long', over > 0 && !RM);
+  tx.style.setProperty('--sh', -over + 'px');
+  tx.style.setProperty('--d', Math.max(4, over / 25) + 's');
+  clearTimeout(trackPlate.t);
+  trackPlate.t = setTimeout(() => {
+    isl.classList.remove('trkshow'); g.classList.remove('on'); tx.classList.remove('long'); fit(); kick(1200);
+  }, kind === 'track' ? (over > 0 ? 7000 : 3000) : 1500);
+}
+// Эквалайзер на паузе плавно опускается в точки по очереди, при воспроизведении поднимается
+// волной с лёгким отскоком (раньше столбики резко замирали на месте).
+function eqState(playing) {
+  if (RM) return;
+  isl.querySelectorAll('.eq').forEach(eq => [...eq.children].forEach((b, k) => {
+    clearTimeout(b._t);
+    if (!playing) {
+      b.style.transform = getComputedStyle(b).transform; b.style.animation = 'none'; void b.offsetWidth;
+      b.style.transition = `transform .5s cubic-bezier(.32,.72,0,1) ${k * .07}s, background .4s ${k * .07}s`;
+      b.style.transform = 'scaleY(.22)';
+    } else {
+      b.style.animation = 'none';
+      b.style.transition = `transform .38s cubic-bezier(.34,1.7,.64,1) ${k * .07}s, background .4s ${k * .07}s`;
+      b.style.transform = 'scaleY(1)';
+      b._t = setTimeout(() => { b.style.transition = b.style.transform = b.style.animation = ''; }, 380 + k * 70);
+    }
+  }));
+}
+
 function applyMedia(m) {
   const changed = m.title && m.title !== S.media.title;
+  const firstTrack = !S.media.title;
+  const toggled = S.media.has && m.has && m.title === S.media.title && !!m.playing !== S.media.playing;
+  if (toggled) eqState(!!m.playing);
+  // трек сменился или пришёл сразу «играет» без переключения — снимаем застывшие столбики
+  else if (m.playing) isl.querySelectorAll('.eq i').forEach(b => {
+    if (b.style.animation === 'none' && !b._t) b.style.transition = b.style.transform = b.style.animation = '';
+  });
   // Яндекс Музыка и др. редко обновляют позицию: точку отсчёта двигаем только когда позиция
   // реально пришла новая (или сменился трек / пауза), иначе повторы событий «замораживали» время
   if (S.media.has && m.has && m.title === S.media.title && !!m.playing !== S.media.playing) mediaGlow(!!m.playing);
@@ -459,6 +515,8 @@ function applyMedia(m) {
   if (!S.media.cover) cv.textContent = $('nCover').textContent = S.media.title ? S.media.title[0] : '♪';
   // обложка пропущена (окно загрузилось позже события) — забираем её сами
   if (TAURI && m.cover_id !== undefined && m.cover_id !== coverId) invoke('get_media_cover').then(applyCover).catch(() => {});
+  if (changed && !firstTrack && S.media.playing) trackPlate('track');
+  else if (toggled) trackPlate(S.media.playing ? 'play' : 'pause');
   if (changed && !RM) {
     cv.animate([{ transform: 'translateX(14px) rotateY(60deg)', opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: 450, easing: 'cubic-bezier(.2,.8,.2,1)' });
     $('song').animate([{ transform: 'translateX(10px)', opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: 350, easing: 'ease-out' });
@@ -647,6 +705,7 @@ if (!TAURI) {
   document.body.style.background = 'linear-gradient(135deg,#1d2a44,#3b2f5c)';
   // index.html#notch — посмотреть форму «вырез» так, как её рисует окно приложения
   if (location.hash === '#notch') { document.documentElement.classList.add('tauri'); applySettings({ shape: 'notch', theme: 'black' }); }
+  window.demoMedia = applyMedia;   // demoMedia({ has: true, playing: true, title: 'X', artist: 'Y' })
   window.demoVol = applyVolume;   // для проверки в браузере: demoVol({ level: 60 })
   window.demoMax = (w, h = Infinity) => { MAXW = w; MAXH = h; fit(); };   // как будто экран тесный
   let p = 58;
