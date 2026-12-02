@@ -15,6 +15,8 @@ pub struct Settings {
     pub opacity: f64,
     pub show_music: bool,
     pub show_telegram: bool,
+    /// процент лимита в свёрнутом острове
+    pub show_pct: bool,
     /// период чередования «таймер ↔ часы», с
     pub swap_secs: u32,
     /// период опроса лимитов, с
@@ -58,6 +60,7 @@ impl Default for Settings {
             opacity: 0.55,
             show_music: true,
             show_telegram: true,
+            show_pct: true,
             swap_secs: 4,
             poll_secs: 60,
             autostart: false,

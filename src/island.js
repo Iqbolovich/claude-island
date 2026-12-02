@@ -51,9 +51,15 @@ function fit() {
   const [a, b] = $('vCompact').children;
   isl.style.width = compact && isl.classList.contains('trkshow') ? TRKW + 'px'
     : compact && NOTCH && isl.classList.contains('volshow') ? VOLW + 'px'
-    : compact ? (a.offsetWidth + b.offsetWidth + (NOTCH ? 12 + 22 : 14 + 24) + 2) + 'px'
+    : compact && NOTCH ? notchCompactWidth(a) + 'px'
+    : compact ? (a.offsetWidth + b.offsetWidth + 14 + 24 + 2) + 'px'
     : chip ? ($('cText').offsetWidth + 22 + 10 + 32 + 2) + 'px'
     : open && NOTCH && !S.hidden ? notchWidth() + 'px' : '';
+}
+// свёрнутый вырез: кольцо по центру, по бокам колонки одной ширины (счётчик Telegram и эквалайзер)
+function notchCompactWidth(center) {
+  const side = Math.max($('dot').offsetWidth, isl.querySelector('.compact .eq').offsetWidth, 12);
+  return center.offsetWidth + 2 * side + 2 * 10 + 22 + 2;
 }
 // ширина раскрытого выреза = сумма видимых карточек + промежутки + поля.
 // Если на экране не помещается, прячем карточки по очереди: календарь, Telegram, плеер
@@ -689,6 +695,7 @@ function applySettings(c) {
   CFG.warn = c.warn_at || 80; CFG.alarm = c.alarm_at || 95; CFG.swap = Math.max(2, c.swap_secs || 4);
   if (c.opacity != null) document.documentElement.style.setProperty('--island-a', c.opacity);
   CFG.music = c.show_music !== false; $('tMusic').hidden = !CFG.music; fit(); CFG.tg = c.show_telegram !== false;
+  $('cPct').hidden = c.show_pct === false; fit();
   CFG.fx = c; CFG.pomo = c.pomodoro_min || 25;
   setLang(c.lang); lockWidth();
   render();

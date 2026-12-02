@@ -25,6 +25,8 @@
         <svg class="ring" viewBox="0 0 24 24">
           <circle class="bg" cx="12" cy="12" r="9"/>
           <circle class="fg" id="ringFg" cx="12" cy="12" r="9" stroke-dasharray="56.5" stroke-dashoffset="20"/>
+          <!-- «Claude работает / ждёт» в вырезе: точка ровно в центре кольца -->
+          <circle class="rdot" cx="12" cy="12" r="3"/>
         </svg>
         <span class="pct num" id="cPct">—</span>
         <span class="pdot" id="pdot"></span>
@@ -99,18 +101,10 @@
         </div>
       </div>
       <div class="ncols">
-        <div class="nc nplayer" id="nMusic">
-          <div class="pr">
-            <div class="cover ncover" id="nCover">♪</div>
-            <div class="trk"><b id="nSong"></b><small id="nArtist"></small></div>
-            <div class="eq"><i></i><i></i><i></i><i></i></div>
-          </div>
-          <div class="pb num"><span id="nPos">0:00</span><div class="prog" id="nBar"><span id="nProg"></span></div><span id="nDur">0:00</span></div>
-          <div class="nctl">
-            <button id="nPrev" data-tt="Предыдущий трек"><svg viewBox="0 0 24 24"><path d="M6 5h2v14H6zM20 5v14L9 12z"/></svg></button>
-            <button class="pp" id="nPlay" data-tt="Играть или пауза"><svg viewBox="0 0 24 24"><path id="nPlayIco" d="M8 5v14l11-7z"/></svg></button>
-            <button id="nNext" data-tt="Следующий трек"><svg viewBox="0 0 24 24"><path d="M16 5h2v14h-2zM4 5v14l11-7z"/></svg></button>
-          </div>
+        <div class="nc ncal">
+          <div class="mon" id="nMon"></div>
+          <div class="days" id="nDays"></div>
+          <p class="num" id="nClock"></p>
         </div>
         <div class="nc nlim">
           <div class="h"><span>Claude</span><span class="num" id="nReset"></span></div>
@@ -129,10 +123,18 @@
           <div class="h"><span>Telegram</span><span class="dot num" id="nTgN"></span></div>
           <div id="nTgList"></div>
         </div>
-        <div class="nc ncal">
-          <div class="mon" id="nMon"></div>
-          <div class="days" id="nDays"></div>
-          <p class="num" id="nClock"></p>
+        <div class="nc nplayer" id="nMusic">
+          <div class="pr">
+            <div class="cover ncover" id="nCover">♪</div>
+            <div class="trk"><b id="nSong"></b><small id="nArtist"></small></div>
+            <div class="eq"><i></i><i></i><i></i><i></i></div>
+          </div>
+          <div class="pb num"><span id="nPos">0:00</span><div class="prog" id="nBar"><span id="nProg"></span></div><span id="nDur">0:00</span></div>
+          <div class="nctl">
+            <button id="nPrev" data-tt="Предыдущий трек"><svg viewBox="0 0 24 24"><path d="M6 5h2v14H6zM20 5v14L9 12z"/></svg></button>
+            <button class="pp" id="nPlay" data-tt="Играть или пауза"><svg viewBox="0 0 24 24"><path id="nPlayIco" d="M8 5v14l11-7z"/></svg></button>
+            <button id="nNext" data-tt="Следующий трек"><svg viewBox="0 0 24 24"><path d="M16 5h2v14h-2zM4 5v14l11-7z"/></svg></button>
+          </div>
         </div>
       </div>
     </div>

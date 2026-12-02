@@ -83,6 +83,7 @@ html.tauri .stage[data-pos$="c"] .island:not(.open):active{transform:scale(.97)}
 .ring .bg{stroke:var(--track)}
 .ring .fg{stroke-linecap:round;transform:rotate(-90deg);transform-origin:50% 50%;transition:stroke-dashoffset .6s,stroke .4s}
 .pct{font-weight:600;font-size:14px}
+.pct[hidden]{display:none}
 .timer{font-size:13px;color:var(--mute);display:inline-block;white-space:nowrap;text-align:right}
 .stale .pct,.stale .timer{color:var(--stale)}
 .eq{display:flex;gap:2px;align-items:flex-end;height:14px}
@@ -479,3 +480,17 @@ html.tauri[data-shape="notch"] .tglow{display:block;position:absolute;left:12px;
   background:radial-gradient(ellipse 50% 100% at 50% 0,color-mix(in srgb,var(--tc,var(--music)) 55%,transparent),color-mix(in srgb,var(--tc,var(--music)) 15%,transparent) 50%,transparent 75%);
   transition:opacity .4s,transform .5s cubic-bezier(.32,.72,0,1)}
 html.tauri[data-shape="notch"] .tglow.on{opacity:1;transform:none}
+
+/* ================= Свёрнутый вырез: кольцо по центру ================= */
+/* уведомления слева, кольцо лимита ровно по центру, эквалайзер справа;
+   ширину считает fit(): обе боковые колонки одной ширины */
+html.tauri[data-shape="notch"] .compact{display:grid;grid-template-columns:1fr auto 1fr;column-gap:10px;justify-content:stretch}
+html.tauri[data-shape="notch"] .compact>.row:first-child{grid-column:2;grid-row:1;position:relative}
+html.tauri[data-shape="notch"] .compact>.row:last-child{display:contents}
+html.tauri[data-shape="notch"] .compact .dot{grid-column:1;grid-row:1;justify-self:start;order:0}
+html.tauri[data-shape="notch"] .compact .eq{grid-column:3;grid-row:1;justify-self:end}
+/* точка «Claude работает» рисуется внутри самого кольца (circle.rdot), отдельная не нужна */
+html.tauri[data-shape="notch"] .island .compact .wdot{display:none}
+.ring .rdot{display:none;stroke:none}
+html.tauri[data-shape="notch"] .island.thinking .ring .rdot{display:block;fill:#34c759;filter:drop-shadow(0 0 2px #34c759);animation:wpulse 1.6s ease-in-out infinite}
+html.tauri[data-shape="notch"] .island.waiting .ring .rdot{display:block;fill:#ff9f0a;filter:drop-shadow(0 0 2px #ff9f0a);animation:wpulse .9s ease-in-out infinite}

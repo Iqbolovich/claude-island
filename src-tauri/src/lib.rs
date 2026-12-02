@@ -13,6 +13,10 @@ mod settings;
 mod sys;
 #[cfg(windows)]
 mod tg;
+#[cfg(windows)]
+mod privacy;
+#[cfg(windows)]
+mod pomoshnik;
 mod usage;
 #[cfg(windows)]
 mod volume;

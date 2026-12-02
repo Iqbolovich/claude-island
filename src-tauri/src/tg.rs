@@ -3,9 +3,9 @@
 //! и бейдж на острове гаснет.
 
 use serde::Serialize;
-use std::collections::{HashMap, HashSet};
+use std::collections::{HashMap, HashSet, VecDeque};
 use std::sync::Mutex;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 use tauri::{AppHandle, Emitter, Manager};
 use windows::UI::Notifications::Management::{
     UserNotificationListener as Listener, UserNotificationListenerAccessStatus as Access,
@@ -150,12 +150,41 @@ fn read(l: &Listener) -> windows::core::Result<Vec<(u32, Msg)>> {
     Ok(out)
 }
 
+/// Что показываем, когда Windows или Telegram заблокированы.
+fn generic() -> Msg {
+    Msg { from: "Telegram".into(), text: "Новое сообщение".into() }
+}
+
+/// Уведомление Telegram без текста: превью скрыто в настройках Telegram.
+fn is_hidden(m: &Msg) -> bool {
+    let t = m.text.trim().to_lowercase();
+    if t.is_empty() {
+        return true;
+    }
+    const PLACEHOLDERS: &[&str] = &[
+        "new message", "новое сообщение", "новых сообщени", "yangi xabar", "янги хабар",
+    ];
+    t.chars().count() <= 40 && PLACEHOLDERS.iter().any(|p| t.contains(p))
+}
+
+fn from_feed(item: &crate::pomoshnik::Item) -> Msg {
+    Msg { from: item.from(), text: item.text.clone() }
+}
+
 pub fn start(app: AppHandle) {
     std::thread::spawn(move || {
         unsafe {
             let _ = CoInitializeEx(None, COINIT_MULTITHREADED);
         }
         let Ok(l) = Listener::Current() else { return };
+        // блокировки Windows и Telegram; текст скрытых уведомлений — у «Помощника»
+        let mut privacy = crate::privacy::Privacy::new();
+        let mut feed = crate::pomoshnik::Reader::default();
+        let _ = feed.take_new();
+        // скрытые уведомления, ждущие текста: id, как прислал Telegram, когда пришло (Instant и Unix)
+        let mut pending: Vec<(u32, Msg, Instant, u64)> = Vec::new();
+        let mut assigned: HashMap<u32, Msg> = HashMap::new();
+        let mut logged_hidden = false;
         let mut access = l.GetAccessStatus().unwrap_or(Access::Unspecified);
         if access == Access::Unspecified {
             // Windows один раз спросит разрешение на доступ к уведомлениям
@@ -213,13 +242,52 @@ pub fn start(app: AppHandle) {
                 for (id, m) in &got {
                     // при запуске старые уведомления не «выстреливают»
                     if seen.insert(*id) && !first {
-                        let _ = app.emit("tg-notification", m);
+                        if !privacy.content_allowed() {
+                            let _ = app.emit("tg-notification", generic());
+                        } else if is_hidden(m) && feed.available() {
+                            if !logged_hidden {
+                                crate::ilog!("[tg] уведомление Telegram без текста — беру текст у «Помощника»");
+                                logged_hidden = true;
+                            }
+                            pending.push((*id, m.clone(), Instant::now(), crate::pomoshnik::now_unix()));
+                        } else {
+                            let _ = app.emit("tg-notification", m);
+                        }
                         toast_now = true;
                     }
                 }
+                // скрытым уведомлениям — текст из ленты «Помощника», по порядку;
+                // Telegram мог сгруппировать несколько сообщений — берём самые новые
+                if !pending.is_empty() {
+                    let mut fresh: VecDeque<_> = feed.take_new().into();
+                    let mut still = Vec::new();
+                    for (id, m, at, arrived) in pending.drain(..) {
+                        // самое новое подходящее сообщение (по времени и имени); старые отбрасываем
+                        let pick = fresh.iter().rposition(|i| crate::pomoshnik::matches(i, &m.from, arrived));
+                        let allowed = privacy.content_allowed();
+                        if let Some(pos) = pick {
+                            let item = fresh.remove(pos).expect("index from rposition");
+                            fresh.drain(..pos);
+                            let msg = from_feed(&item);
+                            assigned.insert(id, msg.clone());
+                            let _ = app.emit("tg-notification", if allowed { msg } else { generic() });
+                        } else if at.elapsed() >= Duration::from_secs(5) {
+                            // «Помощник» ничего подходящего не дал — как прислал Telegram
+                            let _ = app.emit("tg-notification", if allowed { m } else { generic() });
+                        } else {
+                            still.push((id, m, at, arrived));
+                        }
+                    }
+                    pending = still;
+                }
                 // помним только то, что ещё в центре уведомлений (раньше набор рос бесконечно)
                 seen.retain(|id| got.iter().any(|(g, _)| g == id));
-                st.items = got.into_iter().map(|(_, m)| m).collect();
+                assigned.retain(|id, _| got.iter().any(|(g, _)| g == id));
+                let allowed = got.is_empty() || privacy.content_allowed();
+                st.items = got
+                    .into_iter()
+                    .map(|(id, m)| if allowed { assigned.get(&id).cloned().unwrap_or(m) } else { generic() })
+                    .collect();
                 first = false;
             } else if on {
                 st.status = "denied".into();
@@ -230,7 +298,14 @@ pub fn start(app: AppHandle) {
             // (не чаще раза в минуту — иначе активные чаты засыплют остров)
             if on && st.count > last_count && !toast_now
                 && last_fallback.map_or(true, |t| t.elapsed() >= Duration::from_secs(60)) {
-                let _ = app.emit("tg-notification", Msg { from: "Telegram".into(), text: format!("Новых сообщений: {}", st.count) });
+                // если можно — кто и что из ленты «Помощника», иначе только число
+                let latest = if privacy.content_allowed() {
+                    feed.take_new().into_iter().filter(crate::pomoshnik::is_fresh).last().map(|i| from_feed(&i))
+                } else {
+                    None
+                };
+                let msg = latest.unwrap_or_else(|| Msg { from: "Telegram".into(), text: format!("Новых сообщений: {}", st.count) });
+                let _ = app.emit("tg-notification", msg);
                 last_fallback = Some(std::time::Instant::now());
             }
             last_count = st.count;

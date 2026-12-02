@@ -80,7 +80,7 @@
     'Прятать в полноэкранных приложениях': 'Hide in full-screen apps',
     'Показывать на острове': 'Show on the island',
     'Громкость': 'Volume', 'Свечение при play/pause': 'Glow on play/pause', 'Название трека при смене и паузе': 'Track name on change and pause', 'На паузе': 'Paused', 'Скопировано в буфер': 'Copied to clipboard', 'Зарядка и батарея': 'Charging and battery',
-    'Смена наушников и колонок': 'Headphones and speakers switch', 'Claude закончил ответ': 'Claude finished replying',
+    'Смена наушников и колонок': 'Headphones and speakers switch', 'Claude закончил ответ': 'Claude finished replying', 'Процент лимита в свёрнутом острове': 'Limit percentage in the collapsed island',
     'Claude ждёт разрешения (Code)': 'Claude needs permission (Code)', 'Раскладка RU/EN': 'Keyboard layout',
     'Камера и микрофон': 'Camera and microphone', 'Помодоро, мин': 'Pomodoro, min',
     'Claude Code': 'Claude Code', 'Подключить': 'Connect', 'Отключить': 'Disconnect',

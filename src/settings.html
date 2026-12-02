@@ -264,6 +264,7 @@ input[type=checkbox]:checked::after{transform:translateX(16px)}
   </div>
   <h2>Claude</h2>
   <div class="card">
+    <div class="row"><label for="pctShow" data-t>Процент лимита в свёрнутом острове</label><input id="pctShow" type="checkbox"></div>
     <div class="row"><label for="fx_done" data-t>Claude закончил ответ</label><input id="fx_done" type="checkbox"></div>
     <div class="row"><label for="fx_wait" data-t>Claude ждёт разрешения (Code)</label><input id="fx_wait" type="checkbox"></div>
   </div>
@@ -337,7 +338,7 @@ async function load() {
   $('ver').textContent = t('Версия {0}', ver);
   $('poll').value = cur.poll_secs; $('warn').value = cur.warn_at; $('alarm').value = cur.alarm_at;
   $('pos').value = cur.pos === 'free' ? 'tc' : cur.pos; $('opacity').value = cur.opacity; $('swap').value = cur.swap_secs;
-  $('music').checked = cur.show_music; $('tg').checked = cur.show_telegram; $('auto').checked = cur.autostart;
+  $('music').checked = cur.show_music; $('tg').checked = cur.show_telegram; $('pctShow').checked = cur.show_pct !== false; $('auto').checked = cur.autostart;
   $('theme').value = cur.theme || 'black'; $('shape').value = cur.shape || 'pill'; $('lang').value = cur.lang || 'auto'; $('pomo').value = cur.pomodoro_min;
   $('fullscreen').checked = cur.hide_fullscreen; $('upd').checked = cur.auto_update;
   FX.forEach(k => $(k).checked = cur[k] !== false);
@@ -360,7 +361,7 @@ function collect() {
   const warn = n('warn', 10, 99);
   const o = { ...cur, poll_secs: n('poll', 10, 900), warn_at: warn, alarm_at: Math.max(warn + 1, n('alarm', 10, 100)),
     pos: $('pos').value, opacity: +$('opacity').value, swap_secs: n('swap', 2, 30), pomodoro_min: n('pomo', 1, 180),
-    show_music: $('music').checked, show_telegram: $('tg').checked, autostart: $('auto').checked, theme: $('theme').value, shape: $('shape').value,
+    show_music: $('music').checked, show_telegram: $('tg').checked, show_pct: $('pctShow').checked, autostart: $('auto').checked, theme: $('theme').value, shape: $('shape').value,
     lang: $('lang').value, hide_fullscreen: $('fullscreen').checked, auto_update: $('upd').checked, hotkey: hk };
   FX.forEach(k => o[k] = $(k).checked);
   return o;
@@ -392,7 +393,7 @@ pick('#themes button', 'theme', syncTheme);
 pick('#posPick button', 'pos', syncPos);
 pick('#shapes button', 'shape', syncShape);
 // всё сохраняется сразу: переключатели — по клику, числа — когда ушёл из поля
-['opacity', 'music', 'tg', 'lang', 'fullscreen', 'upd', 'auto', ...FX].forEach(id => $(id).addEventListener('input', save));
+['opacity', 'music', 'tg', 'pctShow', 'lang', 'fullscreen', 'upd', 'auto', ...FX].forEach(id => $(id).addEventListener('input', save));
 ['poll', 'warn', 'alarm', 'swap', 'pomo'].forEach(id => $(id).addEventListener('change', save));
 
 /* горячая клавиша: клик по полю — запись, нажми сочетание */
