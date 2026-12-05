@@ -309,7 +309,7 @@ fn show_settings(app: &AppHandle) {
         return;
     }
     let _ = WebviewWindowBuilder::new(app, "settings", WebviewUrl::App("settings.html".into()))
-        .title("Claude Island — настройки")
+        .title("Island — настройки")
         .inner_size(780.0, 600.0)
         .resizable(false)
         .maximizable(false)
@@ -356,7 +356,7 @@ async fn claude_login(app: AppHandle) -> Result<(), String> {
     }
     let url: tauri::Url = "https://claude.ai/login".parse().map_err(|e| format!("{e}"))?;
     let win = WebviewWindowBuilder::new(&app, "login", WebviewUrl::External(url))
-        .title("Claude Island — вход в claude.ai")
+        .title("Island — вход в claude.ai")
         .inner_size(480.0, 760.0)
         .center()
         .focused(true)
@@ -418,13 +418,34 @@ fn set_autostart(on: bool) {
         if on {
             let Ok(exe) = std::env::current_exe() else { return };
             let v: Vec<u16> = format!("\"{}\" --autostart", exe.display()).encode_utf16().chain([0]).collect();
-            let _ = RegSetKeyValueW(HKEY_CURRENT_USER, run, w!("ClaudeIsland"), REG_SZ.0,
+            let _ = RegSetKeyValueW(HKEY_CURRENT_USER, run, w!("Island"), REG_SZ.0,
                 Some(v.as_ptr() as _), (v.len() * 2) as u32);
         } else {
-            let _ = RegDeleteKeyValueW(HKEY_CURRENT_USER, run, w!("ClaudeIsland"));
+            let _ = RegDeleteKeyValueW(HKEY_CURRENT_USER, run, w!("Island"));
         }
     }
     guard::set_logon_task(on);
+}
+
+/// Автозапуск от старого имени программы («Claude Island»): запись Run и задача планировщика.
+#[cfg(windows)]
+fn legacy_autostart_cleanup() {
+    use std::os::windows::process::CommandExt;
+    use windows::core::w;
+    use windows::Win32::System::Registry::{RegDeleteKeyValueW, HKEY_CURRENT_USER};
+    unsafe {
+        let _ = RegDeleteKeyValueW(HKEY_CURRENT_USER, w!(r"Software\Microsoft\Windows\CurrentVersion\Run"), w!("ClaudeIsland"));
+    }
+    let old = std::process::Command::new("schtasks")
+        .args(["/query", "/tn", "Claude Island"])
+        .creation_flags(0x0800_0000)
+        .status().is_ok_and(|st| st.success());
+    if old {
+        let _ = std::process::Command::new("schtasks")
+            .args(["/delete", "/tn", "Claude Island", "/f"])
+            .creation_flags(0x0800_0000)
+            .status();
+    }
 }
 
 #[cfg(not(windows))]
@@ -622,10 +643,17 @@ pub fn run() {
             let s = settings::load(&config_dir);
             // автозапуск включён — обновляем запись (путь, --autostart) и задачу планировщика:
             // у старых установок её нет, а без неё остров стартует через минуту после входа
+            // Программа переименована «Claude Island» → «Island» и ставится в новую папку:
+            // убираем автозапуск старой (запись Run и задачу планировщика), иначе при входе
+            // стартовала бы старая копия, а новая — нет (вторую копию не пускает общий мьютекс)
+            #[cfg(windows)]
+            if !cfg!(debug_assertions) {
+                legacy_autostart_cleanup();
+            }
             #[cfg(windows)]
             if s.autostart && !cfg!(debug_assertions) {
                 let has_task = std::process::Command::new("schtasks")
-                    .args(["/query", "/tn", "Claude Island"])
+                    .args(["/query", "/tn", "Island"])
                     .creation_flags(0x0800_0000)
                     .status().is_ok_and(|st| st.success());
                 if !has_task { set_autostart(true); }
@@ -680,7 +708,7 @@ pub fn run() {
             let i_quit = MenuItem::with_id(app, "quit", tr("Выход", "Quit"), true, None::<&str>)?;
             let menu = Menu::with_items(app, &[&i_settings, &i_toggle, &i_quit])?;
 
-            let mut tray = TrayIconBuilder::new().tooltip("Claude Island").menu(&menu);
+            let mut tray = TrayIconBuilder::new().tooltip("Island").menu(&menu);
             if let Some(icon) = app.default_window_icon() {
                 tray = tray.icon(icon.clone());
             }

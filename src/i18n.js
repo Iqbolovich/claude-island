@@ -30,7 +30,7 @@
     'Вставь ключ сессии в настройках': 'Paste your session key in settings',
     'В аккаунте не нашлось лимитов подписки': 'No subscription limits found in this account',
     // настройки
-    'Claude Island — настройки': 'Claude Island — settings',
+    'Island — настройки': 'Island — settings',
     'Лимиты Claude': 'Claude limits', 'Сохранить': 'Save', 'Ключ не задан': 'No key set',
     'Где взять ключ сессии': 'Where to get the session key',
     'Открой claude.ai в браузере и войди.': 'Open claude.ai in a browser and sign in.',

@@ -84,11 +84,11 @@ pub fn set_logon_task(on: bool) {
              $a=New-ScheduledTaskAction -Execute '{}' -Argument '--autostart'; \
              $p=New-ScheduledTaskPrincipal -UserId $u -LogonType Interactive -RunLevel Limited; \
              $s=New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -ExecutionTimeLimit 0; \
-             Register-ScheduledTask -TaskName 'Claude Island' -Trigger $t -Action $a -Principal $p -Settings $s -Force | Out-Null",
+             Register-ScheduledTask -TaskName 'Island' -Trigger $t -Action $a -Principal $p -Settings $s -Force | Out-Null",
             exe.display().to_string().replace('\'', "''")
         )
     } else {
-        "Unregister-ScheduledTask -TaskName 'Claude Island' -Confirm:$false -ErrorAction SilentlyContinue".to_string()
+        "Unregister-ScheduledTask -TaskName 'Island' -Confirm:$false -ErrorAction SilentlyContinue".to_string()
     };
     std::thread::spawn(move || {
         let ok = Command::new("powershell.exe")

@@ -53,14 +53,14 @@ $ErrorActionPreference = 'Stop'
 
 New-Item -ItemType Directory -Force "$root\release" | Out-Null
 Remove-Item "$root\release\*.exe", "$root\release\*.sig", "$root\release\latest.json" -ErrorAction SilentlyContinue
-$src = "src-tauri\target\release\bundle\nsis\Claude Island_${ver}_x64-setup.exe"
-$name = "ClaudeIsland_${ver}_x64-setup.exe"   # без пробелов: GitHub иначе переименует файл
+$src = "src-tauri\target\release\bundle\nsis\Island_${ver}_x64-setup.exe"
+$name = "Island_${ver}_x64-setup.exe"   # без пробелов: GitHub иначе переименует файл
 Copy-Item $src "release\$name" -Force
 Copy-Item "$src.sig" "release\$name.sig" -Force
 
 $latest = [ordered]@{
   version   = $ver
-  notes     = if ($Notes) { $Notes } else { "Claude Island $ver" }
+  notes     = if ($Notes) { $Notes } else { "Island $ver" }
   pub_date  = (Get-Date).ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ssZ')
   platforms = @{ 'windows-x86_64' = @{
     signature = (Get-Content "$src.sig" -Raw).Trim()
@@ -75,8 +75,8 @@ if ($Publish) {
   & gh auth status --hostname github.com *> $null
   if ($LASTEXITCODE -ne 0) { throw 'gh не вошёл в GitHub: выполни один раз gh auth login' }
   $files = @("release\$name", "release\$name.sig", "release\latest.json")
-  $body = if ($Notes) { $Notes } else { "Claude Island $ver" }
-  gh release create "v$ver" @files --repo $repoSlug --title "Claude Island $ver" --notes $body --target main --latest
+  $body = if ($Notes) { $Notes } else { "Island $ver" }
+  gh release create "v$ver" @files --repo $repoSlug --title "Island $ver" --notes $body --target main --latest
   if ($LASTEXITCODE -ne 0) { throw 'Выпуск на GitHub не удался' }
   Write-Host "Выпущено: $repo/releases/tag/v$ver"
 }

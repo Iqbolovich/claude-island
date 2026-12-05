@@ -1,7 +1,7 @@
 [package]
 name = "claude-island"
-version = "0.2.15"
-description = "Claude Island — виджет лимитов Claude в стиле Dynamic Island"
+version = "0.2.16"
+description = "Island — виджет лимитов Claude в стиле Dynamic Island"
 authors = ["Iqbolovich"]
 edition = "2021"
 
