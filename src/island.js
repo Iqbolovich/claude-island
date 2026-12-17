@@ -383,8 +383,12 @@ $('mPrev').onclick = e => { e.stopPropagation(); invoke('media_control', { actio
 function applyUsage(u) {
   const prev = S.resetAt;
   const ms = v => v ? (+new Date(v) || 0) : 0;   // ISO из Rust или число из демо
-  S.ok = !!u.ok; S.err = u.error || '';
-  if (!S.ok) { render(); return; }                // ошибку показываем, старые цифры не трогаем
+  // Временная ошибка (сеть мигнула) не гасит кольцо: последние цифры остаются, пока не устарели
+  // (STALE), а Rust повторит запрос через 15 с. Раньше одна неудача сразу давала «—» до
+  // следующего опроса. Ключ устарел и прочие отказы — показываем сразу.
+  S.err = u.error || '';
+  S.ok = !!u.ok || (!!u.transient && S.ok);
+  if (!u.ok) { render(); return; }                // старые цифры не трогаем
   S.week = Math.round(u.week_pct ?? 0); S.weekResetAt = ms(u.week_reset_at);
   S.resetAt = ms(u.reset_at); S.lastUpdate = Date.now();
   const p = Math.round(u.pct ?? 0);

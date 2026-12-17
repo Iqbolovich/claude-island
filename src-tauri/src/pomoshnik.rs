@@ -39,14 +39,26 @@ struct ServiceInfo {
     token_file: String,
 }
 
-fn service() -> Option<(String, String)> {
-    let dir = PathBuf::from(std::env::var("APPDATA").ok()?).join("com.iqbolovich.pomoshnik");
+/// Где искать службу: сначала Bridge (с декабря 2026 Telegram идёт через него), потом
+/// прежний «Помощник». Раньше читался только «Помощник»: его файл остался на диске со
+/// старым ключом, служба отвечала 401, и текст скрытых уведомлений не приходил.
+const SERVICE_DIRS: &[&str] = &["com.iqbolovich.bridge", "com.iqbolovich.pomoshnik"];
+
+fn service_in(dir: &std::path::Path) -> Option<(String, String)> {
     let info: ServiceInfo = serde_json::from_str(&std::fs::read_to_string(dir.join("service.json")).ok()?).ok()?;
     let token = std::fs::read_to_string(&info.token_file).ok()?.trim().to_string();
     if token.is_empty() {
         return None;
     }
     Some((format!("http://127.0.0.1:{}/api/incoming", info.port), token))
+}
+
+fn service_from(appdata: &std::path::Path) -> Option<(String, String)> {
+    SERVICE_DIRS.iter().find_map(|d| service_in(&appdata.join(d)))
+}
+
+fn service() -> Option<(String, String)> {
+    service_from(&PathBuf::from(std::env::var("APPDATA").ok()?))
 }
 
 /// Читатель ленты: помнит, что уже видел, и при перезапуске службы начинает заново.
@@ -137,4 +149,49 @@ pub fn matches(item: &Item, toast_from: &str, arrived: u64) -> bool {
     let (chat, sender) = (norm(&item.chat_title), norm(&item.sender));
     (!chat.is_empty() && (from.contains(&chat) || chat.contains(&from)))
         || (!sender.is_empty() && (from.contains(&sender) || sender.contains(&from)))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::service_from;
+    use std::path::Path;
+
+    fn put(root: &Path, app: &str, port: u16, token: &str) {
+        let dir = root.join(app);
+        std::fs::create_dir_all(&dir).unwrap();
+        let tf = dir.join("service.token");
+        std::fs::write(&tf, token).unwrap();
+        let info = serde_json::json!({ "port": port, "token_file": tf.to_string_lossy() });
+        std::fs::write(dir.join("service.json"), info.to_string()).unwrap();
+    }
+
+    fn temp(name: &str) -> std::path::PathBuf {
+        let p = std::env::temp_dir().join(format!("island-test-{name}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&p);
+        p
+    }
+
+    #[test]
+    fn bridge_wins_over_old_assistant() {
+        let root = temp("both");
+        put(&root, "com.iqbolovich.pomoshnik", 1111, "old");
+        put(&root, "com.iqbolovich.bridge", 2222, "new\r\n");
+        let (url, token) = service_from(&root).unwrap();
+        assert_eq!(url, "http://127.0.0.1:2222/api/incoming");
+        assert_eq!(token, "new");
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn old_assistant_still_works_alone() {
+        let root = temp("old");
+        put(&root, "com.iqbolovich.pomoshnik", 1111, "old");
+        assert_eq!(service_from(&root).unwrap().1, "old");
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn nothing_installed() {
+        assert!(service_from(&temp("none")).is_none());
+    }
 }

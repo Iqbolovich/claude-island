@@ -57,6 +57,9 @@ pub fn watch(pid: u32, restarts: u32) {
     if code == 0 {
         return; // вышли сами, через «Выход»
     }
+    if ending(code) {
+        return; // Windows выключается или выходим из сеанса — остров закрыла система
+    }
     // поработал дольше 2 минут — счётчик падений с нуля
     let n = if started.elapsed() > Duration::from_secs(120) { 1 } else { restarts + 1 };
     if n > 5 {
@@ -64,13 +67,22 @@ pub fn watch(pid: u32, restarts: u32) {
         return;
     }
     std::thread::sleep(Duration::from_secs(4));
-    if main_alive() {
-        return; // остров уже подняли (обновление, ручной запуск)
+    if main_alive() || ending(code) {
+        return; // остров уже подняли (обновление, ручной запуск) или за эти 4 с началось выключение
     }
     crate::log::write_to_default(&format!("сторож: остров завершился с кодом {code:#x}, перезапускаю ({n})"));
     if let Ok(exe) = std::env::current_exe() {
         let _ = Command::new(exe).args(["--autostart", "--restarts", &n.to_string()]).spawn();
     }
+}
+
+/// Остров закрыт потому, что заканчивается сеанс Windows. Перезапуск в этот момент
+/// не нужен и вреден: новый процесс не может стартовать (ошибка 0xc0000142), а Windows
+/// пишет, что программа мешает выключению.
+fn ending(code: u32) -> bool {
+    use windows::Win32::UI::WindowsAndMessaging::{GetSystemMetrics, SM_SHUTTINGDOWN};
+    // 0x40010004 — так Windows завершает процессы при выходе из сеанса
+    code == 0x4001_0004 || unsafe { GetSystemMetrics(SM_SHUTTINGDOWN) } != 0
 }
 
 /// Быстрый автозапуск: задача планировщика «при входе в систему» стартует сразу,
